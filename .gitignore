@@ -1,0 +1,9 @@
+.venv/
+.env
+__pycache__/
+.pytest_cache/
+.DS_Store
+# per-upload chunks and vectors (data/images.json itself stays in git)
+data/*/
+# the textbook chapter is copyrighted: put your own copy at sample/Sound.pdf
+sample/
