@@ -10,7 +10,7 @@ chapter, `Sound.pdf`. A new part is added each time a step is finished.
 | 3 | Cut the text into small pieces (chunks) | `app/chunker.py` | Done |
 | 4 | Turn chunks into numbers and save them | `app/store.py` | Done |
 | 5 | Find the right chunks, answer, or refuse | `app/rag.py` | Done |
-| 6 | Pick the right picture, or none | `app/images.py`, `data/images.json` | To do |
+| 6 | Pick the right picture, or none | `app/images.py`, `data/images.json` | Done |
 | 7 | API that the web page talks to | `app/main.py` | To do |
 | 8 | Web page with the chat | `static/index.html` | To do |
 | 9 | Measure quality and tune the limits | `scripts/`, `tests/golden.json` | To do |
@@ -76,6 +76,9 @@ PHASE 2: ASK (every question)
                                  v                        v
                           best score too low?      model can't find it?
                           refuse (gate 1)          refuse (gate 2)
+
+  question + answer --> compare with 6 picture descriptions --> best picture, or none
+                        (images.py)
 ```
 
 **Why two phases?** Turning the chapter into vectors takes about 2 seconds. We do that once and save the
@@ -352,7 +355,71 @@ in all 20 tries.
 
 ---
 
-## 10. Follow one question from start to finish
+## 10. Step 6: pick the right picture, or none
+
+**Files:** `data/images.json` (the descriptions) and `app/images.py` (the code that chooses)
+
+**The rule for this step: a wrong picture is worse than no picture.** A student trusts the diagram. If it
+shows the wrong thing, it teaches the wrong thing.
+
+### 10.1 The computer cannot see the pictures
+Our models only understand text. So a person looks at each diagram and writes a short description. Then a
+picture becomes just another text we can compare with, exactly like a chunk. One entry (text shortened):
+
+```json
+{
+  "id": "img_001",
+  "filename": "SchoolBellVibration.png",
+  "title": "School bell vibration",
+  "keywords": ["bell", "school bell", "hammer"],
+  "description": "A metal school bell is struck by a hammer. The bell vibrates and sound waves ..."
+}
+```
+
+**Describe what the picture shows, not what the file is called.** We opened all six and found:
+
+- `CompressionAndRefraction.png` shows compression and **rarefaction**. "Refraction" in the name is a mistake,
+  and it is a completely different topic. Trusting the name would have given wrong matches.
+- `ReflectionOfSound.png` shows two tubes and a board, the experiment for the *law of reflection*. We also use
+  it for echoes, because an echo is reflected sound.
+
+### 10.2 How a picture is chosen
+For every answer, each of the 6 pictures gets a score:
+
+```python
+scores = 0.6 * by_question + 0.4 * by_answer
+```
+
+1. **60% question:** how close is the picture's description to the question?
+2. **40% answer:** how close is it to the first 500 characters of the answer? The question counts more, because
+   an answer can wander into side topics.
+3. **A small bonus:** +0.03 for each keyword that really appears in the question or the answer.
+4. Take the picture with the highest score. If the score is below `IMG_MIN_SIM` (0.71), show nothing.
+5. If the tutor refused to answer, show nothing, whatever the score is.
+
+### 10.3 How we found the cut-off 0.71
+We wrote 26 questions and decided the right picture (or "none") for each one. Then we wrote 18 **new**
+questions and used them only to check. This matters: if you tune and check on the same questions, you only
+prove that you memorised them.
+
+| Cut-off | First 26 questions | 18 new questions |
+|---|---|---|
+| 0.50 (the handout's starting value) | 16 right | 13 right |
+| **0.71 (ours)** | **24 right** | **18 right** |
+
+At 0.50 **every** question got a picture, even "What is the speed of sound in air?". The reason is the same as
+in step 5: even unrelated texts score well above 0, so the cut-off has to be measured, not guessed.
+
+**The new questions changed our mind once.** On the first 26, the keyword bonus seemed useless and we nearly
+deleted it. On the 18 new ones it made the difference between 15 and 18 right, so it stayed.
+
+**The two misses.** "What is the frequency of a sound wave?" and "How is sound produced?" both get the tuning
+fork picture. It is related, but we had decided it was not the best choice, and we did not change our own
+answer key afterwards just to get a better number.
+
+---
+
+## 11. Follow one question from start to finish
 
 A student asks: **"What is an echo?"**
 
@@ -371,13 +438,15 @@ A student asks: **"What is an echo?"**
 5. The model writes a short answer: an echo is the sound we hear again when it bounces back from
    something like a building or a mountain.
 6. **Gate 2:** the answer is not the refusal sentence, so it counts as grounded.
-7. We return the answer with the pages of the four chunks.
+7. **Picture:** the question and the answer are compared with the 6 descriptions. The reflection diagram wins
+   and is above 0.71, so it is shown.
+8. We return the answer, the pages of the four chunks and the picture.
 
 ---
 
-## 11. How do we know it works?
+## 12. How do we know it works?
 
-**Automatic tests: 18, all passing.** They cover the risky parts:
+**Automatic tests: 22, all passing.** They cover the risky parts:
 
 | Test file | What it proves |
 |---|---|
@@ -386,13 +455,14 @@ A student asks: **"What is an echo?"**
 | `test_chunker.py` | Chunk size and overlap are right, section titles are found, "1.5 km?" is not mistaken for a title |
 | `test_store.py` | What we save is what we load, and bad ids are rejected |
 | `test_rag.py` | The best chunk is used and cited, unrelated questions never reach the AI, a refusal is never marked as grounded |
+| `test_images.py` | Every picture has a description, the matching one is picked, and there is no picture when nothing fits or when the tutor refused |
 
 **Real questions with the real models.** The tests use fake models, so we also asked real questions and
 read the answers. That is how the problems in part 9 were found.
 
 ---
 
-## 12. Known limits (say these before someone else finds them)
+## 13. Known limits (say these before someone else finds them)
 
 - **Near-miss questions.** A question close to the topic but not answered in the chapter can still get an
   answer. "How do bats find their prey?" is the clearest case: the chapter only says that bats make
@@ -400,6 +470,12 @@ read the answers. That is how the problems in part 9 were found.
   similar: the tutor says "there is no air on the moon", which is true, but the chapter never says it. Step 9
   measures this.
 - **The cut-off 0.55 is provisional.** It comes from 18 questions. Step 9 sets it properly.
+- **The picture cut-off 0.71 has little room.** The best-scoring picture it correctly hides got 0.69, and
+  the lowest-scoring one it correctly shows got 0.73. New pictures or another chapter would need a new measurement.
+- **Pictures belong to this chapter.** The six descriptions are written by hand, so another PDF gets answers, but
+  its own diagrams are not found.
+- **Two of the diagrams we were given contain mistakes.** The compression picture marks neighbouring peaks as R,
+  C, R, although every peak should be C. The rubber band picture says "Banck-and-Forth".
 - **Page 12** has a wide box under two columns, so one sentence about ultrasonography is split around it.
 - **Page 10** has one stray line inside the footer area, and it is lost.
 - **Formulas** come out damaged, because PDFs do not store them as normal text.
@@ -408,7 +484,7 @@ read the answers. That is how the problems in part 9 were found.
 
 ---
 
-## 13. Questions you should be able to answer
+## 14. Questions you should be able to answer
 
 **Why RAG and not training the model on the chapter?**
 Training is slow, costly, must be repeated for every new PDF, and cannot show the page. With RAG a new
@@ -422,8 +498,15 @@ much smaller and faster.
 With 1 we can miss part of the answer. With 15 we add unrelated text and a small model gets distracted.
 
 **Can the tutor still make things up?**
-Yes, sometimes. Two gates and a strict prompt reduce it, but they do not remove it. Part 12 gives an
+Yes, sometimes. Two gates and a strict prompt reduce it, but they do not remove it. Part 13 gives an
 example.
+
+**How does the tutor know which picture to show if it cannot see them?**
+We wrote a description of each picture. The question and answer are compared with those descriptions, the same
+way we search the chapter.
+
+**Why show no picture sometimes?**
+Because a wrong diagram teaches the wrong thing. Below the cut-off, or after a refusal, we show none.
 
 **What if the PDF had 10,000 pages?**
 Uploading would be slow, so it should run in the background. Comparing every vector would also get slower
@@ -439,7 +522,7 @@ The call fails with an error, and step 7 will turn that into a clear message for
 
 ---
 
-## 14. Run it yourself
+## 15. Run it yourself
 
 You need Python 3.13 and [Ollama](https://ollama.com). Put the chapter at `sample/Sound.pdf`.
 
@@ -472,10 +555,8 @@ print(rag.answer('What is an echo?', chunks, rag.embed_chunks(chunks)))
 
 ---
 
-## 15. What comes next
+## 16. What comes next
 
-- **Step 6, pictures.** Write a short description of each of the 6 diagrams, compare them with the question
-  and the answer, and show the best one, or none when unsure.
 - **Step 7, API.** Three addresses: `POST /upload`, `POST /chat` and `GET /images/{topicId}`, with clear
   error messages.
 - **Step 8, web page.** Upload a PDF, then chat, with the diagram shown inside the answer.
