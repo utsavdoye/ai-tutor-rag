@@ -343,7 +343,23 @@ the model saw it. We fix this in two places:
    chapter and swaps it for the closest chapter word, if one is at least 75% alike. Then we search once more. Python's own
    `difflib` compares the letters: "eco" and "echo" are 86% alike, "economy" and "echo" only 55%.
 
-**Why both?** The prompt alone cannot work, because gate 1 comes before the prompt. And when we gave the model the right
+**Which word wins if several are close?** Our first version took the closest one, and "what is cound?" was refused. The
+reason was in the PDF: a decorated heading left a broken word "OUND" in the text. "cound" is closer to "ound" than to "sound"!
+And "ecoh" is as close to "tech" as to "echo". So now we choose in this order:
+
+1. A word used **more than once** in the chapter. A broken piece of text is usually there only once.
+2. The **closest** word.
+3. The word that is **used most**. "sound" is there 231 times, so it is the likely one.
+
+We tested it with 857 typos of 21 main words, with one letter wrong, missing, added or swapped:
+
+| | Typos that pass gate 1 |
+|---|---|
+| No correction | 63 of 857 |
+| First version (closest word) | 836 of 857 |
+| **Now** | **853 of 857** |
+
+**Why both the prompt and the code?** The prompt alone cannot work, because gate 1 comes before the prompt. And when we gave the model the right
 chunks but left "eco" in the question, it often said "eco is not mentioned". We tried 4 misspelled questions, 4 times each:
 
 | What the model gets | Good answers |
@@ -676,7 +692,7 @@ A student asks: **"What is an echo?"**
 
 ## 15. How do we know it works?
 
-**Automatic tests: 49, all passing.** They cover the risky parts:
+**Automatic tests: 50, all passing.** They cover the risky parts:
 
 | Test file | What it proves |
 |---|---|
@@ -719,6 +735,8 @@ good. The 43 golden questions in part 13 do that. The README also has a table of
 - **Scanned PDFs** do not work. That would need OCR (reading text from pictures).
 - **No memory.** Every question stands alone. "Why?" or "explain that again" can get an answer about some other topic, so the
   question box shows an example of a full question.
+- **A short real word can look like a typo.** "What is a hound?" gets an answer about sound, and "cave" is read as "wave". The
+  code knows only the words of the chapter, not a whole English dictionary, so it cannot tell "hound" from "cound".
 - **Words spelled by their sound.** "eco", "ecko" and "refelction" work, but "ekko" and "vibrashun" are refused, because too
   many letters are different.
 
