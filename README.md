@@ -4,7 +4,7 @@ Upload a chapter as a PDF and ask questions about it. The tutor answers **only f
 matching diagram when one helps, names the PDF pages it used, and says "I couldn't find that in this
 chapter." when the answer is not there. Everything runs on your own computer: no API key, no cost.
 
-![A question, the answer, the vocal cords diagram and the page numbers](docs/chat.jpg)
+![An answer with the vocal cords diagram and its page numbers, and an off-topic question that is refused](docs/chat.jpg)
 
 **Contents:** [1. Run it](#1-run-it) · [2. RAG pipeline](#2-rag-pipeline) · [3. Image logic](#3-image-logic) ·
 [4. Prompts](#4-prompts) · [5. API](#5-api) · [6. Evaluation](#6-evaluation) ·
@@ -28,7 +28,7 @@ ollama pull nomic-embed-text
 
 On Windows, write `.venv\Scripts\python` and `.venv\Scripts\pip` instead. The two models are a 2.3 GB download.
 
-Open <http://127.0.0.1:8000>, choose the chapter, press **Upload**, and ask. The first answer is slower,
+Open <http://127.0.0.1:8000>, choose the chapter (it uploads by itself), and ask. The first answer is slower,
 because Ollama has to load the model.
 
 **The chapter is not in this repository** because it is copyrighted (NCERT Class 9 Science, "Sound"). Use the
@@ -232,6 +232,7 @@ refusals come from gate 2. (25 questions, without the 4 about the whole chapter.
 | PDF over 20 MB | 413 "PDF is larger than 20 MB" |
 | The same PDF twice, or two uploads at once | A new topicId each time, and the chapters never mix |
 | Chat before an upload | The question box is locked. The API answers 404 |
+| A bad file while a chapter is open | The error is shown, and the open chapter still works |
 | Empty, only spaces, or over 500 characters | 422, and the page stays usable |
 | Pressing Send twice quickly | The question is sent once |
 | Off-topic question, "hi", or random letters | The refusal, no picture |
