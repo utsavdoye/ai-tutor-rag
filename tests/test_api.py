@@ -24,6 +24,11 @@ def ollama_is_down(*args):
     raise httpx.ConnectError("connection refused")
 
 
+def test_home_page_opens():
+    response = client.get("/")
+    assert response.status_code == 200 and "<title>AI Tutor</title>" in response.text
+
+
 def test_upload_stores_the_chapter_under_a_new_id_each_time(data_dir):
     first, second = upload(CHAPTER), upload(CHAPTER)
     assert first.status_code == 200

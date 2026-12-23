@@ -8,7 +8,7 @@ from typing import Annotated
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request, UploadFile
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, StringConstraints
 
@@ -36,6 +36,11 @@ def model_not_available(request: Request, error: httpx.HTTPError):
     log.error("Ollama call failed: %r", error)
     message = "The AI model is not available right now. Check that Ollama is running, then try again."
     return JSONResponse({"detail": message}, status_code=503)
+
+
+@app.get("/", include_in_schema=False)
+def home():
+    return FileResponse("static/index.html")
 
 
 # The endpoints are plain "def", not "async def", because they take seconds. FastAPI runs plain

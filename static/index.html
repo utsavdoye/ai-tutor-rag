@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Tutor</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; max-width: 760px; height: 100dvh; padding: 16px; display: flex; flex-direction: column;
+         gap: 12px; font: 16px/1.5 system-ui, sans-serif; color: #1d2733; background: #f5f7fa; }
+  h1 { margin: 0; font-size: 22px; }
+  fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  input { font: inherit; min-width: 0; }
+  #question { flex: 1; padding: 10px 12px; border: 1px solid #8a97a6; border-radius: 8px; background: #fff; }
+  button { font: inherit; padding: 10px 18px; border: 0; border-radius: 8px; background: #1f5fbf; color: #fff; cursor: pointer; }
+  fieldset:disabled { opacity: .55; }
+  fieldset:disabled * { cursor: not-allowed; }
+  #status { margin: 0; min-height: 24px; }
+  #chat { flex: 1; overflow-y: auto; padding: 12px; border: 1px solid #d5dce4; border-radius: 12px; background: #fff; }
+  .message { width: fit-content; max-width: 88%; margin: 0 0 12px; padding: 10px 14px; border-radius: 12px;
+             background: #eef2f7; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .student { margin-left: auto; background: #1f5fbf; color: #fff; }
+  .error { color: #b3261e; }
+  figure { margin: 10px 0 0; }
+  figure img { display: block; max-width: 100%; max-height: 300px; border-radius: 8px; }
+  figcaption, .sources { margin: 6px 0 0; font-size: 14px; color: #52606d; }
+</style>
+</head>
+<body>
+  <h1>AI Tutor</h1>
+
+  <form id="upload-form">
+    <fieldset id="upload-fields">
+      <label for="file">Chapter (PDF)</label>
+      <input type="file" id="file" accept="application/pdf" required>
+      <button>Upload</button>
+    </fieldset>
+  </form>
+  <p id="status" role="status">Upload a chapter to start.</p>
+
+  <div id="chat" role="log" aria-label="Conversation"></div>
+
+  <form id="chat-form">
+    <fieldset id="chat-fields" disabled>
+      <input id="question" aria-label="Your question" placeholder="Ask about the chapter" minlength="2" maxlength="500" required autocomplete="off">
+      <button>Send</button>
+    </fieldset>
+  </form>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let topicId = null;
+
+// One request at a time. The question box also stays locked until a chapter is ready.
+function setBusy(busy) {
+  $("upload-fields").disabled = busy;
+  $("chat-fields").disabled = busy || !topicId;
+}
+
+// Always textContent, never innerHTML: the model's answer is untrusted text, and as plain text
+// it can never run as code in the page.
+function addText(parent, tag, className, text) {
+  const element = document.createElement(tag);
+  element.className = className;
+  element.textContent = text;
+  parent.append(element);
+  $("chat").scrollTop = $("chat").scrollHeight;
+  return element;
+}
+
+async function request(url, options) {
+  const response = await fetch(url, options).catch(() => {
+    throw new Error("Cannot reach the server. Check that it is running.");
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    // Our own errors are one sentence. FastAPI's validation errors are a list.
+    throw new Error(typeof body.detail === "string" ? body.detail : "Please ask a question of 2 to 500 characters.");
+  }
+  return body;
+}
+
+$("upload-form").onsubmit = async (event) => {
+  event.preventDefault();
+  const file = $("file").files[0];
+  const form = new FormData();
+  form.append("file", file);
+  topicId = null;
+  setBusy(true);
+  $("status").className = "";
+  $("status").textContent = `Reading ${file.name}…`;
+  try {
+    const topic = await request("/upload", { method: "POST", body: form });
+    topicId = topic.topicId;
+    $("status").textContent = `${file.name} is ready: ${topic.pages} pages, ${topic.chunks} chunks.`;
+  } catch (error) {
+    $("status").className = "error";
+    $("status").textContent = error.message;
+  }
+  setBusy(false);
+  if (topicId) $("question").focus();
+};
+
+$("chat-form").onsubmit = async (event) => {
+  event.preventDefault();
+  const question = $("question").value.trim();
+  if (!question) return;
+  $("question").value = "";
+  setBusy(true);
+  addText($("chat"), "div", "message student", question);
+  const reply = addText($("chat"), "div", "message", "Thinking…");
+  try {
+    const { answer, image, sources } = await request("/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ topicId, question }),
+    });
+    reply.textContent = answer;
+    if (image) addImage(reply, image);
+    const pages = [...new Set(sources.flatMap((source) => source.pages))].sort((a, b) => a - b);
+    if (pages.length) addText(reply, "p", "sources", `From PDF pages ${pages.join(", ")}`);
+  } catch (error) {
+    reply.classList.add("error");
+    reply.textContent = error.message;
+  }
+  setBusy(false);
+  $("question").focus();
+};
+
+function addImage(reply, image) {
+  const figure = document.createElement("figure");
+  const img = document.createElement("img");
+  img.onload = () => ($("chat").scrollTop = $("chat").scrollHeight);
+  img.src = image.url;
+  img.alt = image.description;
+  figure.append(img);
+  reply.append(figure);
+  addText(figure, "figcaption", "", image.title);
+}
+</script>
+</body>
+</html>
