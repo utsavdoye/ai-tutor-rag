@@ -4,48 +4,137 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AI Tutor</title>
+<link rel="icon" href="/static/icon.svg">
 <style>
+  :root {
+    --ink: #18243a; --muted: #55637a; --line: #cfd8e6; --soft: #eef3fb; --error: #b3261e;
+    --blue: #1f5fbf; --blue-dark: #184c9a; --panel: #16397a; --panel-text: #cddaf4;
+    --marker: #ffe27a;  /* only for "this is where the answer comes from" */
+  }
   * { box-sizing: border-box; }
-  body { margin: 0 auto; max-width: 760px; height: 100dvh; padding: 16px; display: flex; flex-direction: column;
-         gap: 12px; font: 16px/1.5 system-ui, sans-serif; color: #1d2733; background: #f5f7fa; }
-  h1 { margin: 0; font-size: 22px; }
-  fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  input { font: inherit; min-width: 0; }
-  #question { flex: 1; padding: 10px 12px; border: 1px solid #8a97a6; border-radius: 8px; background: #fff; }
-  button { font: inherit; padding: 10px 18px; border: 0; border-radius: 8px; background: #1f5fbf; color: #fff; cursor: pointer; }
-  fieldset:disabled { opacity: .55; }
+  ::selection { background: var(--marker); color: var(--ink); }
+  :focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+  h1, h2, p, figure, fieldset { margin: 0; padding: 0; border: 0; }
+  button, input { font: inherit; }
+  body { margin: 0; height: 100dvh; display: grid; grid-template-columns: 300px minmax(0, 1fr);
+         font: 17px/1.6 system-ui, sans-serif; color: var(--ink); background: #fff; }
+  mark { padding: 2px 6px; border-radius: 3px; background: var(--marker); color: var(--ink); }
+
+  /* Left panel: the chapter */
+  header { padding: 28px 24px; display: flex; flex-direction: column; gap: 20px; background: var(--panel); color: #fff; }
+  h1 { display: flex; align-items: center; gap: 12px; font-size: 22px; line-height: 1.2; }
+  .drop { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 24px 20px;
+          border: 2px dashed #7f9cd3; border-radius: 12px; font-size: 14px; line-height: 1.4; color: var(--panel-text); }
+  .drop:hover { border-color: #fff; background: #1d458f; }
+  .drop:focus-within { outline: 3px solid var(--marker); outline-offset: 2px; }
+  .drop svg { width: 32px; height: 32px; }
+  .drop strong { font-size: 17px; color: #fff; overflow-wrap: anywhere; }
+  /* The real file input lies invisible over the whole box, so clicking and dropping both work without any code. */
+  .drop input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+  progress { width: 100%; accent-color: var(--marker); }
+  #status { font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
+  #status.error { padding: 10px 12px; border-radius: 8px; background: #fff; }
+
+  /* Right side: the conversation, in a centred column */
+  main { min-height: 0; display: flex; flex-direction: column; --side: max(20px, (100% - 820px) / 2); }
+  #chat { flex: 1; overflow-y: auto; padding: 32px var(--side); display: flex; flex-direction: column; gap: 20px;
+          scrollbar-color: var(--line) transparent; }
+  #welcome { margin: auto 0; }
+  #welcome h2 { margin-bottom: 12px; font-size: 32px; line-height: 1.2; letter-spacing: -.02em; }
+  #welcome p { max-width: 52ch; color: var(--muted); }
+  .student { align-self: flex-end; max-width: 80%; padding: 10px 16px; border-radius: 16px; background: var(--blue); color: #fff;
+             overflow-wrap: anywhere; scroll-margin-top: 24px; }
+  .answer { display: grid; gap: 14px 32px; margin-bottom: 20px; }
+  .answer > p { max-width: 68ch; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .answer .sources { font-size: 15px; color: var(--muted); }
+  .answer .refused { width: fit-content; padding: 10px 16px; border: 1px dashed #8a99b0; border-radius: 12px; color: var(--muted); }
+  .error { color: var(--error); }
+  figure img { display: block; width: 100%; border: 1px solid var(--line); border-radius: 10px; cursor: zoom-in; }
+  figcaption { margin-top: 8px; font-size: 15px; line-height: 1.4; color: var(--muted); }
+
+  /* The question box */
+  #chat-form { padding: 12px var(--side) 16px; border-top: 1px solid var(--line); }
+  .starters, .ask { display: flex; flex-wrap: wrap; gap: 8px; }
+  .starters button { padding: 7px 14px; border: 1px solid var(--line); border-radius: 99px; background: #fff; color: var(--blue-dark);
+                     font-size: 15px; cursor: pointer; }
+  .starters button:enabled:hover { border-color: var(--blue); background: var(--soft); }
+  .ask { flex-wrap: nowrap; margin: 12px 0 8px; }
+  #question { flex: 1; min-width: 0; padding: 12px 16px; border: 1px solid #7b8aa3; border-radius: 10px; background: #fff;
+              color: inherit; caret-color: var(--blue); }
+  #question:focus-visible { border-color: var(--blue); outline-width: 2px; outline-offset: 0; }
+  #question::placeholder { color: var(--muted); }
+  #question:placeholder-shown { text-overflow: ellipsis; }
+  .ask button { padding: 12px 24px; border: 0; border-radius: 10px; background: var(--blue); color: #fff; font-weight: 600; cursor: pointer; }
+  .ask button:enabled:hover { background: var(--blue-dark); }
+  .hint { font-size: 14px; color: var(--muted); }
+  fieldset { min-width: 0; }
+  fieldset:disabled { opacity: .5; }
   fieldset:disabled * { cursor: not-allowed; }
-  #status { margin: 0; min-height: 24px; }
-  #chat { flex: 1; overflow-y: auto; padding: 12px; border: 1px solid #d5dce4; border-radius: 12px; background: #fff; }
-  .message { width: fit-content; max-width: 88%; margin: 0 0 12px; padding: 10px 14px; border-radius: 12px;
-             background: #eef2f7; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .student { margin-left: auto; background: #1f5fbf; color: #fff; }
-  .error { color: #b3261e; }
-  figure { margin: 10px 0 0; }
-  figure img { display: block; max-width: 100%; max-height: 300px; border-radius: 8px; }
-  figcaption, .sources { margin: 6px 0 0; font-size: 14px; color: #52606d; }
+
+  /* Wide screens: the diagram stands beside its answer, like a figure in a textbook */
+  @media (min-width: 1000px) {
+    .answer:has(figure) { grid-template: auto 1fr / minmax(0, 1fr) 300px; }
+    figure { grid-area: 1 / 2 / span 2; }
+  }
+  /* Phones: the panel moves to the top */
+  @media (max-width: 760px) {
+    body { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
+    header { padding: 14px 20px; gap: 10px; }
+    .drop { padding: 10px 14px; gap: 0; }
+    .drop svg { display: none; }
+    #chat { padding-block: 20px; }
+    #welcome h2 { font-size: 26px; }
+    .starters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: -5px; padding: 5px; }  /* one row, swipe sideways */
+    .starters button { flex: none; }
+    .ask button { padding-inline: 18px; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    button, .drop { transition: background-color .15s, border-color .15s; }
+    .thinking { animation: thinking 1.2s ease-in-out infinite alternate; }
+    @keyframes thinking { to { opacity: .45; } }
+  }
 </style>
 </head>
 <body>
-  <h1>AI Tutor</h1>
-
-  <form id="upload-form">
+  <header>
+    <h1><img src="/static/icon.svg" alt="" width="32" height="32">AI Tutor</h1>
     <fieldset id="upload-fields">
-      <label for="file">Chapter (PDF)</label>
-      <input type="file" id="file" accept="application/pdf" required>
-      <button>Upload</button>
+      <label class="drop">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M12 17v-5M9.5 14 12 11.5 14.5 14"/>
+        </svg>
+        <strong id="chapter">Choose a chapter</strong>
+        Click or drop a PDF here, up to 20 MB
+        <input type="file" id="file" accept="application/pdf">
+      </label>
     </fieldset>
-  </form>
-  <p id="status" role="status">Upload a chapter to start.</p>
+    <progress id="progress" aria-label="Reading the chapter" hidden></progress>
+    <p id="status" role="status">Upload a chapter to start.</p>
+  </header>
 
-  <div id="chat" role="log" aria-label="Conversation"></div>
+  <main>
+    <div id="chat" role="log" aria-label="Conversation">
+      <div id="welcome">
+        <h2>Ask your chapter anything</h2>
+        <p>Answers come only from the PDF you upload. Each one shows the <mark>pages it came from</mark>, and a diagram when one fits.</p>
+      </div>
+    </div>
 
-  <form id="chat-form">
-    <fieldset id="chat-fields" disabled>
-      <input id="question" aria-label="Your question" placeholder="Ask a full question, like: What is an echo?" minlength="2" maxlength="500" required autocomplete="off">
-      <button>Send</button>
-    </fieldset>
-  </form>
+    <form id="chat-form">
+      <fieldset id="chat-fields" disabled>
+        <div class="starters">
+          <button type="button">What is this chapter about?</button>
+          <button type="button">What are the main topics?</button>
+          <button type="button">Summarize the chapter</button>
+        </div>
+        <div class="ask">
+          <input id="question" aria-label="Your question" placeholder="Ask a full question, like: What is an echo?" minlength="2" maxlength="500" required autocomplete="off">
+          <button>Send</button>
+        </div>
+      </fieldset>
+      <p class="hint">Answers can be wrong. Check them against the pages shown.</p>
+    </form>
+  </main>
 
 <script>
 const $ = (id) => document.getElementById(id);
@@ -59,12 +148,11 @@ function setBusy(busy) {
 
 // Always textContent, never innerHTML: the model's answer is untrusted text, and as plain text
 // it can never run as code in the page.
-function addText(parent, tag, className, text) {
+function add(parent, tag, className = "", text = "") {
   const element = document.createElement(tag);
   element.className = className;
   element.textContent = text;
   parent.append(element);
-  $("chat").scrollTop = $("chat").scrollHeight;
   return element;
 }
 
@@ -80,62 +168,81 @@ async function request(url, options) {
   return body;
 }
 
-$("upload-form").onsubmit = async (event) => {
-  event.preventDefault();
+$("file").onchange = async () => {
   const file = $("file").files[0];
+  if (!file) return;
   const form = new FormData();
   form.append("file", file);
-  topicId = null;
+  $("file").value = "";  // otherwise choosing the same file again would not count as a change
   setBusy(true);
+  $("progress").hidden = false;
   $("status").className = "";
   $("status").textContent = `Reading ${file.name}…`;
   try {
     const topic = await request("/upload", { method: "POST", body: form });
     topicId = topic.topicId;
-    $("status").textContent = `${file.name} is ready: ${topic.pages} pages, ${topic.chunks} chunks.`;
+    $("chapter").textContent = file.name;
+    $("status").textContent = `Ready: ${topic.pages} pages, ${topic.chunks} chunks.`;
   } catch (error) {
     $("status").className = "error";
-    $("status").textContent = error.message;
+    $("status").textContent = `${file.name}: ${error.message}`;
   }
+  $("progress").hidden = true;
   setBusy(false);
   if (topicId) $("question").focus();
 };
 
-$("chat-form").onsubmit = async (event) => {
+$("chat-form").onsubmit = (event) => {
   event.preventDefault();
   const question = $("question").value.trim();
   if (!question) return;
   $("question").value = "";
+  ask(question);
+};
+
+for (const button of document.querySelectorAll(".starters button")) {
+  button.onclick = () => ask(button.textContent);
+}
+
+async function ask(question) {
+  $("welcome")?.remove();
   setBusy(true);
-  addText($("chat"), "div", "message student", question);
-  const reply = addText($("chat"), "div", "message", "Thinking…");
+  const asked = add($("chat"), "p", "student", question);
+  const reply = add($("chat"), "div", "answer");
+  const text = add(reply, "p", "thinking", "Looking through the chapter…");
+  // Keep the question at the top, so a long answer is read from its beginning.
+  const showQuestion = () => asked.scrollIntoView();
+  showQuestion();
   try {
-    const { answer, image, sources } = await request("/chat", {
+    const { answer, image, sources, debug } = await request("/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ topicId, question }),
     });
-    reply.textContent = answer;
-    if (image) addImage(reply, image);
+    text.textContent = answer;
+    text.className = debug.grounded ? "" : "refused";
     const pages = [...new Set(sources.flatMap((source) => source.pages))].sort((a, b) => a - b);
-    if (pages.length) addText(reply, "p", "sources", `From PDF pages ${pages.join(", ")}`);
+    if (pages.length) add(add(reply, "p", "sources", "From "), "mark", "", `PDF pages ${pages.join(", ")}`);
+    if (image) addImage(reply, image).onload = showQuestion;
   } catch (error) {
-    reply.classList.add("error");
-    reply.textContent = error.message;
+    text.textContent = error.message;
+    text.className = "error";
   }
+  showQuestion();
   setBusy(false);
   $("question").focus();
-};
+}
 
 function addImage(reply, image) {
-  const figure = document.createElement("figure");
-  const img = document.createElement("img");
-  img.onload = () => ($("chat").scrollTop = $("chat").scrollHeight);
+  const figure = add(reply, "figure");
+  const link = add(figure, "a");
+  link.href = image.url;
+  link.target = "_blank";
+  const img = add(link, "img");
   img.src = image.url;
   img.alt = image.description;
-  figure.append(img);
-  reply.append(figure);
-  addText(figure, "figcaption", "", image.title);
+  add(figure, "figcaption", "", image.title);
+  return img;
 }
 </script>
 </body>
