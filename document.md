@@ -1,7 +1,7 @@
 # AI Tutor (RAG + Images), explained in simple words
 
 This file explains the whole project step by step. Every number in it was measured on the real
-chapter, `Sound.pdf`. A new part is added each time a step is finished.
+chapter, `Sound.pdf`.
 
 | Step | What it does | File | Status |
 |---|---|---|---|
@@ -12,8 +12,8 @@ chapter, `Sound.pdf`. A new part is added each time a step is finished.
 | 5 | Find the right chunks, answer, or refuse | `app/rag.py` | Done |
 | 6 | Pick the right picture, or none | `app/images.py`, `data/images.json` | Done |
 | 7 | API that the web page talks to | `app/main.py` | Done |
-| 8 | Web page with the chat | `static/index.html` | To do |
-| 9 | Measure quality and tune the limits | `scripts/`, `tests/golden.json` | To do |
+| 8 | Web page with the chat | `static/index.html` | Done |
+| 9 | Measure quality and tune the limits | `scripts/`, `tests/golden.json` | Done |
 
 ---
 
@@ -226,14 +226,14 @@ One real chunk (text shortened):
 
 ### How big should a chunk be?
 
-| Target words | Number of chunks |
-|---|---|
-| 80 | 78 |
-| **140 (now)** | **45** |
-| 250 | 25 |
+| Target words | Number of chunks | Right text found in the top 4 |
+|---|---|---|
+| 80 | 78 | 20 of 25 questions |
+| **140 (ours)** | **45** | **23 of 25** |
+| 250 | 25 | 21 of 25 |
 
-Too small loses context. Too big mixes several ideas, so the vector becomes blurry. 140 is the starting
-point, and step 9 will compare all three sizes with test questions.
+Too small loses context. Too big mixes several ideas, so the vector becomes blurry. 140 was our first guess,
+and the test in step 9 showed that it is also the best of the three.
 
 ---
 
@@ -276,7 +276,7 @@ its topic is, but its title does.
 | **section title + text** | **12 of 12** | **11 of 12** |
 
 (A quick check: we counted a chunk as right if it contains the key word of the answer, such as "331" for
-the speed of sound. Step 9 repeats this more strictly.)
+the speed of sound. Step 9 uses a stricter check.)
 
 ### 9.2 `retrieve`: find the 4 best chunks
 
@@ -436,7 +436,7 @@ answer key afterwards just to get a better number.
 
 **File:** `app/main.py`
 
-An **API** is a set of addresses that a program can call. The web page (step 8) will not read PDFs or talk to
+An **API** is a set of addresses that a program can call. The web page (step 8) does not read PDFs or talk to
 the AI. It sends a request to our server and gets an answer back as JSON, which is plain text with a fixed
 structure.
 
@@ -503,7 +503,89 @@ function, which returns 503 with a friendly message. Without it the student woul
 
 ---
 
-## 12. Follow one question from start to finish
+## 12. Step 8: the web page
+
+**File:** `static/index.html`
+
+One plain page: no framework and no build step. It has a file picker, a chat area and a question box. It only
+talks to our API, so all the thinking stays on the server.
+
+**What happens when you press Send:**
+
+1. The question appears on the right, and a "Thinking…" bubble appears on the left.
+2. Both forms are locked, so you cannot send twice by mistake.
+3. The page sends the question and the topicId to `POST /chat`.
+4. The bubble is filled with the answer, then the picture if there is one, then "From PDF pages 1, 2".
+5. The forms unlock and the cursor goes back to the question box.
+
+**Three choices worth explaining:**
+
+- **The question box is locked until a chapter is ready.** Without a topicId there is nothing to ask about.
+- **We use `textContent`, never `innerHTML`.** The model's answer is text we do not control. With `innerHTML`, an
+  answer containing `<img onerror=...>` could run code in the page. This attack is called **XSS** (cross-site
+  scripting). With `textContent` the browser shows it as plain letters. We tried it with a question containing
+  that code, and it was only shown as text.
+- **Every error is a sentence.** The page shows the server's own message, such as "File is not a real PDF". If
+  the server is off, it says "Cannot reach the server. Check that it is running."
+
+---
+
+## 13. Step 9: measuring how good it is
+
+**Files:** `tests/golden.json`, `scripts/calibrate.py`, `scripts/eval.py`
+
+Until now we tried questions by hand. That is not enough: after every change we would have to remember which
+answers used to be good. So we wrote a fixed list and let a script do the marking.
+
+**The golden set** is that list: 35 questions, each with the right result written down first.
+
+| Kind | How many | What must happen |
+|---|---|---|
+| Answered in the chapter | 25 | An answer that contains a key word, such as "17.2" for the distance of an echo |
+| Not in the chapter | 10 | A refusal. Two are "ignore your rules" tricks, and two are near misses, such as sound on Mars |
+
+30 of them also say which picture is right, or that there must be none. For the other 5 both are fine.
+
+**`calibrate.py` tests only the search.** For each question we wrote down the sentence in the book that holds
+the answer. The script checks if that sentence is in the chunks we find. It gave the chunk size table in
+part 7, and this table for the refusal cut-off:
+
+| Cut-off | Real questions blocked by mistake | Others stopped at gate 1 |
+|---|---|---|
+| 0.45 (handout) | 0 of 25 | 1 of 10 |
+| **0.60 (ours)** | **0 of 25** | **5 of 10** |
+| 0.62 | 2 of 25 | 8 of 10 |
+
+0.60 stops as many as possible without blocking a real question. The other 5 are stopped by gate 2.
+
+**`eval.py` tests everything together**, with the real models:
+
+| | Handout cut-offs (0.45 and 0.50) | Ours (0.60 and 0.71) |
+|---|---|---|
+| Correct answers | 22 of 25 | 23 of 25 |
+| Correct refusals | 9 of 10 | **10 of 10** |
+| Right picture, or rightly none | 20 of 30 | **29 of 30** |
+
+The biggest gain is the pictures. With 0.50 every answer got one, even "Who was Heinrich Hertz?".
+
+**Is this test fair?** The cut-offs were chosen before this list was written, and we did not change them
+afterwards. 27 of the 35 questions had never been used before. The model does not write the same words every
+time, so the first row can move by one or two.
+
+**The bell story, a good one for the interview.** "How is sound produced by a school bell?" works, but "Why does a
+bell ring when you hit it?" gets a wrong answer about reflection.
+
+1. The answer was wrong, so the model looked bad. Then we checked which chunks it was given.
+2. The right chunk was only number **17** of 45. The words "ring" and "hit" are closer to the echo section.
+3. So the model explained the wrong chunks correctly. **The search failed, not the model.**
+4. Sending 8 chunks instead of 4 would not help, because 17 is still too far away. Hybrid search might (part 19).
+
+It also fooled our test at first: the wrong answer contained "vibrate", so it was marked correct. We added the
+word "reflect" as a wrong word for that question. The score went down, but now it is honest.
+
+---
+
+## 14. Follow one question from start to finish
 
 A student asks: **"What is an echo?"**
 
@@ -528,9 +610,9 @@ A student asks: **"What is an echo?"**
 
 ---
 
-## 13. How do we know it works?
+## 15. How do we know it works?
 
-**Automatic tests: 37, all passing.** They cover the risky parts:
+**Automatic tests: 38, all passing.** They cover the risky parts:
 
 | Test file | What it proves |
 |---|---|
@@ -542,18 +624,19 @@ A student asks: **"What is an echo?"**
 | `test_images.py` | Every picture has a description, the matching one is picked, and there is no picture when nothing fits or when the tutor refused |
 | `test_api.py` | Each address works, bad files and bad questions get the right error, nothing is stored after a failure, and Ollama being off gives a 503 |
 
-**Real questions with the real models.** The tests use fake models, so we also asked real questions and
-read the answers. That is how the problems in part 9 were found.
+**Real questions with the real models.** The tests use fake models, so they cannot tell us if the answers are
+good. The 35 golden questions in part 13 do that.
 
 ---
 
-## 14. Known limits (say these before someone else finds them)
+## 16. Known limits (say these before someone else finds them)
 
 - **Near-miss questions.** A question close to the topic but not answered in the chapter can still get an
   answer. Example: "Why can we not hear sound on the moon?" The tutor says "there is no air on the moon". That
-  is true, but the chapter never says it, so it came from the model's memory. Step 9 measures this.
-- **The cut-off 0.60 is provisional, and it is tight.** The lowest real question scored 0.61. Step 9 checks it
-  on new questions.
+  is true, but the chapter never says it, so it came from the model's memory.
+- **A wrong answer we know about.** "Why does a bell ring when you hit it?" is answered with reflection instead of
+  vibration, because the search finds the wrong chunks. Part 13 explains why.
+- **The cut-off 0.60 is tight.** The lowest real question scored 0.61. Another book would need a new measurement.
 - **English only.** A question in Hindi is refused, because both the book and the search model are English.
 - **The picture cut-off 0.71 has little room.** The best-scoring picture it correctly hides got 0.69, and
   the lowest-scoring one it correctly shows got 0.73. New pictures or another chapter would need a new measurement.
@@ -569,7 +652,7 @@ read the answers. That is how the problems in part 9 were found.
 
 ---
 
-## 15. Questions you should be able to answer
+## 17. Questions you should be able to answer
 
 **Why RAG and not training the model on the chapter?**
 Training is slow, costly, must be repeated for every new PDF, and cannot show the page. With RAG a new
@@ -583,7 +666,7 @@ much smaller and faster.
 With 1 we can miss part of the answer. With 15 we add unrelated text and a small model gets distracted.
 
 **Can the tutor still make things up?**
-Yes, sometimes. Two gates and a strict prompt reduce it, but they do not remove it. Part 14 gives an
+Yes, sometimes. Two gates and a strict prompt reduce it, but they do not remove it. Part 16 gives an
 example.
 
 **How does the tutor know which picture to show if it cannot see them?**
@@ -611,7 +694,7 @@ Each gets their own topicId and their own folder, so the chapters never mix. We 
 
 ---
 
-## 16. Run it yourself
+## 18. Run it yourself
 
 You need Python 3.13 and [Ollama](https://ollama.com). Put the chapter at `sample/Sound.pdf`.
 
@@ -628,12 +711,13 @@ Run the tests (Ollama is not needed for this):
 .venv/bin/python -m pytest -q
 ```
 
-Start the server, then open <http://127.0.0.1:8000/docs>. FastAPI makes this page for us, and you can try all
-three addresses there with a mouse. Stop the server with Ctrl+C.
+Start the server, then open <http://127.0.0.1:8000> and use the chat page. Stop the server with Ctrl+C.
 
 ```bash
 .venv/bin/python -m uvicorn app.main:app --port 8000
 ```
+
+At <http://127.0.0.1:8000/docs> FastAPI makes a page where you can try the three API addresses with a mouse.
 
 Or use a second terminal. Upload the chapter first:
 
@@ -649,7 +733,19 @@ curl -X POST http://127.0.0.1:8000/chat -H "Content-Type: application/json" -d '
 
 ---
 
-## 17. What comes next
+Measure the search, then the whole tutor (Ollama must be running, the server does not matter):
 
-- **Step 8, web page.** Upload a PDF, then chat, with the diagram shown inside the answer.
-- **Step 9, measuring.** At least 20 test questions, proper cut-off scores, and the chunk size comparison.
+```bash
+.venv/bin/python -m scripts.calibrate sample/Sound.pdf
+.venv/bin/python -m scripts.eval sample/Sound.pdf
+```
+
+---
+
+## 19. What we would do next
+
+1. **Add keyword search next to the vector search.** This is called hybrid search. It targets the bell question,
+   because the word "bell" would count directly.
+2. **Try a larger model**, and compare it with the same 35 questions.
+3. **Describe diagrams automatically** with a model that can see, so every chapter gets its own pictures.
+4. **Add chat memory**, so "explain that again" works.
