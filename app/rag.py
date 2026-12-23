@@ -2,7 +2,8 @@
 
 import math
 import re
-from difflib import get_close_matches
+from collections import Counter
+from difflib import SequenceMatcher, get_close_matches
 
 import numpy as np
 
@@ -44,12 +45,17 @@ def retrieve(question: str, chunks: list[dict], vectors: np.ndarray) -> list[dic
 
 def fix_spelling(question: str, chunks: list[dict]) -> str:
     """Swap every word the chapter does not know for its closest chapter word, if one is close: "eco" -> "echo"."""
-    known = CHAPTER | PLAIN | set(re.findall(r"[a-z]+", " ".join(f"{c['section']} {c['text']}" for c in chunks).lower()))
+    text = " ".join(f"{c['section']} {c['text']}" for c in chunks).lower()
+    used = Counter(CHAPTER | PLAIN) + Counter(re.findall(r"[a-z]+", text))  # word -> how often it is used
+
+    def rank(word, typo):
+        # Words used only once come last: the PDF has a broken "ound", and "cound" was read as that, not "sound".
+        return used[word] > 1, SequenceMatcher(None, word, typo).ratio(), used[word]
 
     def fix(match):
         word = match[0].lower()
-        close = [] if word in known else get_close_matches(word, known, n=1, cutoff=C.SPELLING_SIM)
-        return close[0] if close else match[0]
+        close = [] if word in used else get_close_matches(word, used, n=5, cutoff=C.SPELLING_SIM)
+        return max(close, key=lambda known: rank(known, word), default=match[0])
 
     return re.sub(r"[a-z]+", fix, question, flags=re.IGNORECASE)
 

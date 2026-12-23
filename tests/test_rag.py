@@ -85,6 +85,12 @@ def test_only_words_close_to_a_chapter_word_are_changed(question, fixed):
     assert rag.fix_spelling(question, CHUNKS) == fixed
 
 
+def test_typo_goes_to_the_word_the_chapter_uses_most():
+    # The real PDF has a broken "OUND" and one "tech", both as close to these typos as the right word.
+    chunks = [{"section": "SOUND", "text": "OUND Sound can echo. An echo needs tech."}]
+    assert rag.fix_spelling("cound ecoh", chunks) == "sound echo"
+
+
 def test_spread_covers_a_long_chapter_with_at_most_ten_chunks():
     ids = [chunk["id"] for chunk in rag.spread([{"id": n} for n in range(45)])]
     assert len(ids) <= 10 and ids[0] == 0 and ids[-1] >= 40
