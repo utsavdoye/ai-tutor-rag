@@ -47,9 +47,9 @@ flowchart TD
   PDF --> E[Extract text<br>extract.py] --> C[Cut into chunks<br>chunker.py] --> V[Embed<br>llm.py] --> S[(Save<br>store.py)]
   Q[Question] --> R[Find the 4 closest chunks<br>rag.py]
   S --> R --> G1{Score at least 0.60?}
-  G1 -- no --> S{Score at least 0.60 after<br>correcting the spelling?}
-  S -- yes --> L
-  S -- no --> W{About the whole chapter?}
+  G1 -- no --> SP{Score at least 0.60 after<br>correcting the spelling?}
+  SP -- yes --> L
+  SP -- no --> W{About the whole chapter?}
   W -- no --> X[Refuse]
   W -- yes --> O[Take 10 chunks<br>spread over the chapter] --> L
   G1 -- yes --> L[LLM answers<br>from those chunks]
