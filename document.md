@@ -368,7 +368,8 @@ chunks but left "eco" in the question, it often said "eco is not mentioned". We 
 | **Rule 5 and the corrected question** | **16 of 16** |
 
 **Why only when the first search fails?** Then a question that already works is never changed by mistake. Rule 5 still helps
-there: "what is frequncy" passes gate 1 with its mistake. And off-topic questions stay out: "what is the economy" is still refused.
+there: "what is frequncy" passes gate 1 with its mistake. Off-topic questions such as "what is the economy" are
+still refused, but a short word like "hound" can slip through (part 16).
 
 **One more exception: questions about the whole chapter.** "What is this chapter about?" scores only 0.52, so gate 1 refused it.
 But it is the first thing a student asks! The reason: we search for the *piece* closest to the question, and no single
