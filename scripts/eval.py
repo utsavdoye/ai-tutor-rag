@@ -21,7 +21,7 @@ image_vectors = images.embed_images(items)
 answers, refusals, pictures = [], [], []
 for case in golden:
     result = rag.answer(case["q"], chunks, vectors)
-    image = images.pick_image(case["q"], result, items, image_vectors)
+    image = images.pick_image(result["question"], result, items, image_vectors)
     image_id = image["id"] if image else None
 
     if case.get("expect_refusal"):

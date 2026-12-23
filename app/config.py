@@ -10,6 +10,7 @@ FAKE_MODELS = os.getenv("FAKE_MODELS", "0") == "1"  # offline stand-ins, for tes
 TOP_K = int(os.getenv("TOP_K", "4"))  # chunks sent to the chat model per question
 # Measured, not guessed: scripts/calibrate.py and scripts/eval.py show what each value does.
 MIN_SIM = float(os.getenv("MIN_SIM", "0.60"))  # best chunk below this => "not in the chapter"
+SPELLING_SIM = float(os.getenv("SPELLING_SIM", "0.75"))  # how alike two words must be to count as a typo, 0 to 1
 IMG_MIN_SIM = float(os.getenv("IMG_MIN_SIM", "0.71"))  # best image below this => no image
 
 MAX_PDF_MB = int(os.getenv("MAX_PDF_MB", "20"))

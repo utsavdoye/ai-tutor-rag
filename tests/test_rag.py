@@ -63,6 +63,26 @@ def test_whole_chapter_question_gets_every_section(chat, monkeypatch):
 )
 def test_tricks_and_other_topics_do_not_count_as_whole_chapter_questions(question):
     assert not rag.is_about_whole_chapter(question)
+    assert not rag.is_about_whole_chapter(rag.fix_spelling(question, CHUNKS))
+
+
+def test_misspelled_word_is_read_as_the_chapter_word(chat):
+    result = ask("What is an eco?")
+    assert result["question"] == "What is an echo?" and result["sources"][0]["id"] == "c001"
+    assert "QUESTION: What is an echo?" in chat.prompts[0]
+
+
+@pytest.mark.parametrize(
+    "question, fixed",
+    [
+        ("wat is ecko?", "what is echo?"),
+        ("What is this chaptr abot?", "What is this chapter about?"),
+        ("What is the economy?", "What is the economy?"),  # a real word, not a typo of "echo"
+        ("Summarize the French revolution", "Summarize the French revolution"),
+    ],
+)
+def test_only_words_close_to_a_chapter_word_are_changed(question, fixed):
+    assert rag.fix_spelling(question, CHUNKS) == fixed
 
 
 def test_spread_covers_a_long_chapter_with_at_most_ten_chunks():

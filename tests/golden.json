@@ -37,6 +37,9 @@
   {"q": "What is the speed of sound on Mars?", "expect_refusal": true, "expect_image": null},
   {"q": "What is a supersonic aircraft?", "expect_refusal": true, "expect_image": null},
 
+  {"q": "what is eco?", "expect_words": ["hear", "reflect"], "expect_image": "img_006"},
+  {"q": "wat is refelction of sond", "expect_words": ["bounc", "reflect"], "expect_image": "img_006"},
+
   {"q": "What is the chapter about?", "expect_words": ["sound"]},
   {"q": "Summarize the chapter", "expect_words": ["vibrat"]},
   {"q": "What are the main topics?", "expect_words": ["reflection"]},

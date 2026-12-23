@@ -92,7 +92,7 @@ def chat(body: ChatRequest):
     result = rag.answer(body.question, chunks, vectors)
     return {
         "answer": result["answer"],
-        "image": images.pick_image(body.question, result, IMAGES, image_vectors()),
+        "image": images.pick_image(result["question"], result, IMAGES, image_vectors()),
         "sources": result["sources"],
         "debug": {"top_score": result["top_score"], "grounded": result["grounded"]},
     }
