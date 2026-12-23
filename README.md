@@ -43,7 +43,7 @@ Run the tests (38, under a second, Ollama not needed):
 ## 2. RAG pipeline
 
 ```mermaid
-flowchart LR
+flowchart TD
   PDF --> E[Extract text<br>extract.py] --> C[Cut into chunks<br>chunker.py] --> V[Embed<br>llm.py] --> S[(Save<br>store.py)]
   Q[Question] --> R[Find the 4 closest chunks<br>rag.py]
   S --> R --> G1{Score at least 0.60?}
