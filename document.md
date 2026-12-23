@@ -530,22 +530,38 @@ function, which returns 503 with a friendly message. Without it the student woul
 
 ## 12. Step 8: the web page
 
-**File:** `static/index.html`
+**Files:** `static/index.html` and the small logo `static/icon.svg`
 
-One plain page: no framework and no build step. It has a file picker, a chat area and a question box. It only
-talks to our API, so all the thinking stays on the server.
+One plain page: no framework and no build step. The blue panel on the left is for the chapter. The white area on
+the right is for the conversation. On a phone the panel moves to the top. The page only talks to our API, so all the
+thinking stays on the server.
 
-**What happens when you press Send:**
+**What happens when you ask a question:**
 
-1. The question appears on the right, and a "Thinking…" bubble appears on the left.
-2. Both forms are locked, so you cannot send twice by mistake.
+1. The question appears on the right, and "Looking through the chapter…" appears below it.
+2. Everything is locked, so you cannot send twice by mistake.
 3. The page sends the question and the topicId to `POST /chat`.
-4. The bubble is filled with the answer, then the picture if there is one, then "From PDF pages 1, 2".
-5. The forms unlock and the cursor goes back to the question box.
+4. The waiting text is replaced by the answer, then the PDF pages, then the diagram if there is one.
+5. The page unlocks and the cursor goes back to the question box.
+
+**Why it looks like this.** Every design choice has a reason you can say in one sentence:
+
+| Choice | Reason |
+|---|---|
+| Page numbers have a yellow highlighter mark | They are the proof, so they must stand out. Yellow marks nothing else in the conversation |
+| The diagram stands beside the answer on a wide screen | Text and picture are seen together, like a figure in a textbook |
+| A refusal has a dashed box and grey text | You see at once that it is not an answer. It uses `grounded` from the API |
+| Three ready questions above the question box | A new user can start with one click. They work for any chapter |
+| The question stays at the top when the answer comes | You read a long answer from its beginning |
+| "Answers can be wrong" under the question box | It is honest: a small model does slip sometimes |
+
+**A small trick in the upload box.** The real file input is invisible and lies over the whole box. So clicking and
+dropping a file both work, with no extra JavaScript. The upload starts as soon as a file is chosen.
 
 **Three choices worth explaining:**
 
 - **The question box is locked until a chapter is ready.** Without a topicId there is nothing to ask about.
+  If a later upload fails, the chapter that was open still works.
 - **We use `textContent`, never `innerHTML`.** The model's answer is text we do not control. With `innerHTML`, an
   answer containing `<img onerror=...>` could run code in the page. This attack is called **XSS** (cross-site
   scripting). With `textContent` the browser shows it as plain letters. We tried it with a question containing
