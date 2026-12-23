@@ -60,8 +60,9 @@ def chat(system: str, user: str) -> str:
             "model": C.CHAT_MODEL,
             "stream": False,
             # Low temperature keeps the model close to the context instead of being creative.
-            # num_ctx is the prompt budget in tokens: rules + 4 chunks + question fit easily.
-            "options": {"temperature": 0.2, "num_ctx": 4096},
+            # num_ctx is the prompt budget in tokens: the rules, up to 10 chunks and the question fit.
+            # num_predict stops an answer that would never end. The longest real one we saw used 354.
+            "options": {"temperature": 0.2, "num_ctx": 4096, "num_predict": 500},
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
